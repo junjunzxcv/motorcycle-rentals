@@ -206,3 +206,13 @@ export async function updateLead(id: string, status: string) {
   if (!["new", "contacted", "booked", "lost"].includes(status)) return false;
   return store().updateLead(id, status);
 }
+
+/** Read helpers for pages: if the sheet can't be reached, log it and let the page render without live data. */
+export async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<{ data: T; offline: boolean }> {
+  try {
+    return { data: await fn(), offline: false };
+  } catch (e) {
+    console.error("[store]", (e as Error).message);
+    return { data: fallback, offline: true };
+  }
+}

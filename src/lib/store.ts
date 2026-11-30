@@ -62,9 +62,14 @@ class SheetsStore implements Store {
     try {
       data = JSON.parse(text);
     } catch {
-      throw new Error(`Sheets API returned non-JSON (HTTP ${res.status}). Check SHEETS_API_URL and the web app deployment.`);
+      throw new Error(
+        `Sheets API returned a web page instead of data (HTTP ${res.status}). Check that SHEETS_API_URL is the Web app URL ending in /exec and the deployment's access is set to "Anyone".`
+      );
     }
-    if (!data.ok && data.error !== "overlap") throw new Error("Sheets API error: " + data.error);
+    if (!data.ok && data.error !== "overlap") {
+      const hint = data.error === "unauthorized" ? " (SHEETS_API_SECRET doesn't match the SECRET script property)" : "";
+      throw new Error("Sheets API error: " + data.error + hint);
+    }
     return data;
   }
   async listBookings() {

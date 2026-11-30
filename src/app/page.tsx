@@ -6,7 +6,7 @@ import QuickSearch from "@/components/QuickSearch";
 import Testimonials from "@/components/Testimonials";
 import TrustBar from "@/components/TrustBar";
 import { bikes, getBike, peso } from "@/lib/bikes";
-import { getAvailability } from "@/lib/bookings";
+import { getAvailability, safe } from "@/lib/bookings";
 import { todayPH } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
@@ -28,8 +28,8 @@ export default async function Home() {
   const today = todayPH();
   const hero = getBike("yamaha-nmax")!;
   const cheapest = Math.min(...bikes.map((b) => b.dailyRate));
-  const avail = await getAvailability();
-  const freeToday = Object.values(avail).filter((a) => a.free).length;
+  const { data: avail, offline } = await safe(getAvailability, null);
+  const freeToday = avail ? Object.values(avail).filter((a) => a.free).length : 0;
 
   return (
     <>
@@ -39,7 +39,7 @@ export default async function Home() {
         <div className="relative mx-auto max-w-6xl px-4 pt-8 pb-12 sm:pt-14 sm:pb-16 grid gap-6 md:grid-cols-[1.05fr_1fr] md:items-center">
           <div>
             <p className="eyebrow anim-rise inline-flex items-center gap-2 rounded-full bg-brand-50 px-3 py-1.5">
-              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" /> {freeToday} of {bikes.length} scooters free today
+              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" /> {offline ? `${bikes.length} automatic scooters` : `${freeToday} of ${bikes.length} scooters free today`}
             </p>
             <h1 className="mt-5 text-[13vw] sm:text-7xl lg:text-8xl font-black tracking-tighter leading-[0.88] uppercase">
               <span className="block anim-rise" style={{ animationDelay: "80ms" }}>Ride</span>
@@ -81,7 +81,7 @@ export default async function Home() {
         </div>
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {["honda-click125", "yamaha-nmax", "yamaha-aerox", "honda-beat"].map((id, i) => (
-            <BikeCard key={id} bike={getBike(id)!} avail={avail[id]} delay={i * 90} />
+            <BikeCard key={id} bike={getBike(id)!} avail={avail?.[id]} delay={i * 90} />
           ))}
         </div>
       </section>

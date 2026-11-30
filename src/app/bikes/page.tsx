@@ -2,7 +2,8 @@ import Link from "next/link";
 import BikeCard from "@/components/BikeCard";
 import QuickSearch from "@/components/QuickSearch";
 import { bikes } from "@/lib/bikes";
-import { getAvailability } from "@/lib/bookings";
+import { getAvailability, safe } from "@/lib/bookings";
+import OfflineNotice from "@/components/OfflineNotice";
 import { daysInclusive, formatDate, isISODate, todayPH } from "@/lib/dates";
 import { discountPct } from "@/lib/options";
 
@@ -21,7 +22,8 @@ export default async function BikesPage({ searchParams }: { searchParams: Promis
   const { f = "", start, end } = await searchParams;
   const today = todayPH();
   const hasDates = isISODate(start) && isISODate(end) && start >= today && end >= start;
-  const avail = await getAvailability(hasDates ? start : undefined, hasDates ? end : undefined);
+  const { data: availOrNull, offline } = await safe(() => getAvailability(hasDates ? start : undefined, hasDates ? end : undefined), null);
+  const avail = availOrNull ?? Object.fromEntries(bikes.map((b) => [b.id, { free: true, nextFree: null }]));
   const dateQs = hasDates ? `start=${start}&end=${end}` : "";
   const days = hasDates ? daysInclusive(start!, end!) : 0;
   const pct = discountPct(days);
@@ -45,7 +47,8 @@ export default async function BikesPage({ searchParams }: { searchParams: Promis
       <div className="mt-6 anim-rise" style={{ animationDelay: "160ms" }}>
         <QuickSearch today={today} compact initialStart={hasDates ? start : undefined} initialEnd={hasDates ? end : undefined} />
       </div>
-      {hasDates && (
+      {offline && <OfflineNotice />}
+      {hasDates && !offline && (
         <p className="mt-4 text-neutral-700" id="results">
           <b>{freeCount}</b> of {list.length} bikes are free {formatDate(start!)} → {formatDate(end!)} ({days} day{days > 1 ? "s" : ""}).
           {pct > 0 && <span className="ml-2 rounded-full bg-emerald-50 text-emerald-700 px-2.5 py-0.5 text-sm font-bold">{pct}% long-stay discount applies</span>}
@@ -64,11 +67,11 @@ export default async function BikesPage({ searchParams }: { searchParams: Promis
       </div>
       <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
         {list.map((b, i) => (
-          <BikeCard key={b.id} bike={b} avail={avail[b.id]} query={hasDates && avail[b.id].free ? `?${dateQs}` : ""} delay={i * 70} freeLabel={hasDates ? "Free on your dates" : "Available today"} />
+          <BikeCard key={b.id} bike={b} avail={offline ? undefined : avail[b.id]} query={hasDates && avail[b.id].free ? `?${dateQs}` : ""} delay={i * 70} freeLabel={hasDates ? "Free on your dates" : "Available today"} />
         ))}
       </div>
       {list.length === 0 && <p className="mt-8 text-neutral-500">No bikes match that filter.</p>}
-      {hasDates && freeCount === 0 && (
+      {hasDates && !offline && freeCount === 0 && (
         <p className="mt-8 rounded-2xl bg-neutral-50 p-5 text-neutral-700">
           Nothing free for those exact dates. <Link href="/#ask" className="font-bold text-brand-600">Ask us</Link> and we&apos;ll find you a ride.
         </p>

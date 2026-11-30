@@ -11,7 +11,18 @@ export const metadata = { title: "Admin — MotoRent DVO" };
 export default async function AdminPage({ searchParams }: { searchParams: Promise<{ bike?: string; show?: string }> }) {
   const { bike: bikeFilter, show } = await searchParams;
   const today = todayPH();
-  const [all, leads] = await Promise.all([listBookings(), listLeads()]);
+  let all: Awaited<ReturnType<typeof listBookings>>, leads: Awaited<ReturnType<typeof listLeads>>;
+  try {
+    [all, leads] = await Promise.all([listBookings(), listLeads()]);
+  } catch (e) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-14">
+        <h1 className="text-3xl font-black uppercase">Can&apos;t reach the Google Sheet</h1>
+        <p className="mt-3 text-neutral-700">{(e as Error).message}</p>
+        <p className="mt-3 text-sm text-neutral-500">Open <a href="/api/health" className="underline">/api/health</a> for a setup check, and see the README for the Apps Script steps.</p>
+      </div>
+    );
+  }
   const openLeads = leads.filter((l) => l.status === "new" || l.status === "contacted");
   const list = all.filter(
     (b) => (!bikeFilter || b.bikeId === bikeFilter) && (show === "all" || (b.status === "confirmed" && b.endDate >= today))

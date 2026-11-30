@@ -10,8 +10,12 @@ export type LeadFormState = { error?: string; done?: boolean };
 
 const str = (form: FormData, k: string) => String(form.get(k) ?? "");
 
+const OFFLINE = "We couldn't save that right now. Please message us on WhatsApp and we'll book it for you.";
+
 export async function bookAction(_prev: BookingFormState, form: FormData): Promise<BookingFormState> {
-  const result = await createBooking({
+  let result: Awaited<ReturnType<typeof createBooking>>;
+  try {
+    result = await createBooking({
     bikeId: str(form, "bikeId"),
     startDate: str(form, "startDate"),
     endDate: str(form, "endDate"),
@@ -22,6 +26,10 @@ export async function bookAction(_prev: BookingFormState, form: FormData): Promi
     pickupTime: str(form, "pickupTime"),
     addons: form.getAll("addons").map(String),
   });
+  } catch (e) {
+    console.error("[book]", (e as Error).message);
+    return { error: OFFLINE };
+  }
   if (!result.ok) return { error: result.error };
   revalidatePath("/", "layout");
   redirect(`/bookings/${result.booking.id}?new=1`);
@@ -29,7 +37,9 @@ export async function bookAction(_prev: BookingFormState, form: FormData): Promi
 
 export async function leadAction(_prev: LeadFormState, form: FormData): Promise<LeadFormState> {
   if (str(form, "website")) return { done: true }; // honeypot for bots
-  const error = await createLead({
+  let error: string | null;
+  try {
+    error = await createLead({
     name: str(form, "name"),
     contact: str(form, "contact"),
     bikeId: str(form, "bikeId"),
@@ -37,6 +47,10 @@ export async function leadAction(_prev: LeadFormState, form: FormData): Promise<
     endDate: str(form, "endDate"),
     message: str(form, "message"),
   });
+  } catch (e) {
+    console.error("[lead]", (e as Error).message);
+    return { error: OFFLINE };
+  }
   if (error) return { error };
   revalidatePath("/admin");
   return { done: true };

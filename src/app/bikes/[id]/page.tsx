@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import BookingPanel from "@/components/BookingPanel";
 import { bikes, getBike, peso } from "@/lib/bikes";
-import { getBookedRanges, MAX_ADVANCE_DAYS, MAX_RENTAL_DAYS } from "@/lib/bookings";
+import { getBookedRanges, MAX_ADVANCE_DAYS, MAX_RENTAL_DAYS, safe } from "@/lib/bookings";
+import OfflineNotice from "@/components/OfflineNotice";
 import { isISODate, todayPH } from "@/lib/dates";
 import LeadForm from "@/components/LeadForm";
 
@@ -19,7 +20,7 @@ export default async function BikePage({ params, searchParams }: { params: Promi
   const { start, end } = await searchParams;
   const bike = getBike(id);
   if (!bike) notFound();
-  const booked = await getBookedRanges(bike.id);
+  const { data: booked, offline } = await safe(() => getBookedRanges(bike.id), []);
   const today = todayPH();
   // Pre-fill dates from the search, but only if the range is valid and free.
   const prefill =
@@ -71,7 +72,7 @@ export default async function BikePage({ params, searchParams }: { params: Promi
           </div>
         </div>
         <div className="lg:sticky lg:top-24 self-start">
-          <BookingPanel
+          {offline ? <OfflineNotice booking /> : <BookingPanel
             bikeId={bike.id}
             dailyRate={bike.dailyRate}
             deposit={bike.deposit}
@@ -80,7 +81,7 @@ export default async function BikePage({ params, searchParams }: { params: Promi
             {...prefill}
             maxDays={MAX_RENTAL_DAYS}
             maxAdvanceDays={MAX_ADVANCE_DAYS}
-          />
+          />}
         </div>
       </div>
 
