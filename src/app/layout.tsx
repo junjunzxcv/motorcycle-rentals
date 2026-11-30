@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { SHOP } from "@/lib/options";
+import ChatButton from "@/components/ChatButton";
+import RevealObserver from "@/components/RevealObserver";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -30,7 +32,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               {nav.map(([href, label]) => (
                 <Link key={href} href={href} className="hover:text-brand-600">{label}</Link>
               ))}
-              <Link href="/bikes" className="btn-red py-2! px-5!">Book now</Link>
+              <Link href="/bikes" className="btn-red btn-shine py-2! px-5!">Book now</Link>
             </div>
             <details className="md:hidden relative group">
               <summary className="list-none cursor-pointer h-10 w-10 -mr-2 flex items-center justify-center rounded-full hover:bg-neutral-100" aria-label="Menu">
@@ -46,6 +48,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           </nav>
         </header>
         <main className="flex-1">{children}</main>
+        <ChatButton />
+        <RevealObserver />
         <footer className="bg-ink text-neutral-400 text-sm">
           <div className="mx-auto max-w-6xl px-4 py-12 grid gap-8 sm:grid-cols-3">
             <div>

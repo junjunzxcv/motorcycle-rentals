@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { adminCancelAction } from "@/app/actions";
+import { adminCancelAction, adminLeadStatusAction } from "@/app/actions";
 import { bikes, getBike, peso } from "@/lib/bikes";
-import { listBookings } from "@/lib/bookings";
+import { listBookings, listLeads } from "@/lib/bookings";
 import { formatDate, todayPH } from "@/lib/dates";
 import { getAddon, getPickup, timeLabel } from "@/lib/options";
 
@@ -11,7 +11,8 @@ export const metadata = { title: "Admin — MotoRent DVO" };
 export default async function AdminPage({ searchParams }: { searchParams: Promise<{ bike?: string; show?: string }> }) {
   const { bike: bikeFilter, show } = await searchParams;
   const today = todayPH();
-  const all = await listBookings();
+  const [all, leads] = await Promise.all([listBookings(), listLeads()]);
+  const openLeads = leads.filter((l) => l.status === "new" || l.status === "contacted");
   const list = all.filter(
     (b) => (!bikeFilter || b.bikeId === bikeFilter) && (show === "all" || (b.status === "confirmed" && b.endDate >= today))
   );
@@ -26,9 +27,44 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   return (
     <div className="mx-auto max-w-6xl px-4 py-10">
       <p className="eyebrow">Staff</p>
-      <h1 className="mt-2 text-4xl font-black uppercase tracking-tight">Bookings</h1>
+      <h1 className="mt-2 text-4xl font-black uppercase tracking-tight">Dashboard</h1>
+      <p className="mt-1 text-sm text-neutral-500">Data lives in the Google Sheet. Bookings and leads can also be edited there directly.</p>
 
-      <div className="mt-6 grid grid-cols-3 gap-px bg-neutral-200 rounded-2xl overflow-hidden border border-neutral-200">
+      <h2 className="mt-8 text-2xl font-black uppercase tracking-tight">Leads <span className="text-brand-600">{openLeads.length}</span> <span className="text-sm text-neutral-500 normal-case font-semibold">open</span></h2>
+      <div className="mt-3 overflow-x-auto rounded-2xl border border-neutral-200">
+        <table className="w-full text-sm">
+          <thead className="bg-neutral-50 text-left text-[11px] uppercase tracking-wider text-neutral-500">
+            <tr><th className="p-3">Received</th><th className="p-3">Name</th><th className="p-3">Contact</th><th className="p-3">Interest</th><th className="p-3">Message</th><th className="p-3">Status</th></tr>
+          </thead>
+          <tbody className="divide-y divide-neutral-100">
+            {leads.slice(0, 50).map((l) => {
+              const bike = getBike(l.bikeId);
+              return (
+                <tr key={l.id} className={l.status === "lost" || l.status === "booked" ? "text-neutral-400" : ""}>
+                  <td className="p-3 whitespace-nowrap">{new Date(l.createdAt).toLocaleString("en-PH", { timeZone: "Asia/Manila", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</td>
+                  <td className="p-3 font-bold">{l.name}</td>
+                  <td className="p-3">{l.contact}</td>
+                  <td className="p-3 whitespace-nowrap">{bike ? `${bike.brand} ${bike.model}` : "Any bike"}{l.startDate && <><br /><span className="text-neutral-500">{formatDate(l.startDate)}{l.endDate && ` → ${formatDate(l.endDate)}`}</span></>}</td>
+                  <td className="p-3 max-w-xs">{l.message || "—"}</td>
+                  <td className="p-3">
+                    <form action={adminLeadStatusAction} className="flex gap-1">
+                      <input type="hidden" name="id" value={l.id} />
+                      <select name="status" defaultValue={l.status} className="rounded-lg border border-neutral-300 px-2 py-1 text-xs font-bold" aria-label="Lead status">
+                        {["new", "contacted", "booked", "lost"].map((s) => <option key={s} value={s}>{s}</option>)}
+                      </select>
+                      <button className="text-xs font-bold text-brand-600">Save</button>
+                    </form>
+                  </td>
+                </tr>
+              );
+            })}
+            {leads.length === 0 && <tr><td colSpan={6} className="p-8 text-center text-neutral-500">No leads yet.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+
+      <h2 className="mt-12 text-2xl font-black uppercase tracking-tight">Bookings</h2>
+      <div className="mt-3 grid grid-cols-3 gap-px bg-neutral-200 rounded-2xl overflow-hidden border border-neutral-200">
         {[["Upcoming & active", active.length], ["Out today", outToday], ["Upcoming revenue", peso(revenue)]].map(([k, v]) => (
           <div key={k} className="bg-white p-4">
             <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">{k}</p>

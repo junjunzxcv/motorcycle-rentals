@@ -2,7 +2,7 @@
 
 import { useActionState, useMemo, useState } from "react";
 import { bookAction, type BookingFormState } from "@/app/actions";
-import { addons, pickupLocations, pickupTimes, quote } from "@/lib/options";
+import { addons, discountPct, pickupLocations, pickupTimes, quote } from "@/lib/options";
 
 type Range = { start: string; end: string };
 
@@ -17,7 +17,7 @@ const countDays = (a: string, b: string) =>
   Math.round((new Date(b + "T00:00:00Z").getTime() - new Date(a + "T00:00:00Z").getTime()) / 86400000) + 1;
 const nice = (s: string) =>
   new Date(s + "T00:00:00Z").toLocaleDateString("en-PH", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
-const peso = (n: number) => "₱" + n.toLocaleString("en-PH");
+const peso = (n: number) => (n < 0 ? "−₱" : "₱") + Math.abs(n).toLocaleString("en-PH");
 
 function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
   return (
@@ -39,6 +39,8 @@ export default function BookingPanel({
   today,
   maxDays,
   maxAdvanceDays,
+  initialStart,
+  initialEnd,
 }: {
   bikeId: string;
   dailyRate: number;
@@ -47,15 +49,20 @@ export default function BookingPanel({
   today: string;
   maxDays: number;
   maxAdvanceDays: number;
+  initialStart?: string;
+  initialEnd?: string;
 }) {
   const [state, formAction, pending] = useActionState<BookingFormState, FormData>(bookAction, {});
-  const [start, setStart] = useState<string | null>(null);
-  const [end, setEnd] = useState<string | null>(null);
+  const [start, setStart] = useState<string | null>(initialStart ?? null);
+  const [end, setEnd] = useState<string | null>(initialEnd ?? null);
   const [hint, setHint] = useState<string | null>(null);
   const [pickup, setPickup] = useState("wharf");
   const [time, setTime] = useState("09:00");
   const [extras, setExtras] = useState<string[]>([]);
-  const [view, setView] = useState(() => ({ y: +today.slice(0, 4), m: +today.slice(5, 7) - 1 }));
+  const [view, setView] = useState(() => {
+    const d = initialStart ?? today;
+    return { y: +d.slice(0, 4), m: +d.slice(5, 7) - 1 };
+  });
 
   const lastBookable = addDays(today, maxAdvanceDays);
   const bookedSet = useMemo(() => {
@@ -142,6 +149,8 @@ export default function BookingPanel({
           {start && end && <><b>{nice(start)}</b> → <b>{nice(end)}</b> · {days} day{days > 1 ? "s" : ""}</>}
         </p>
         {hint && <p className="mt-1 text-sm font-semibold text-brand-600">{hint}</p>}
+        {start && end && days < 3 && <p className="mt-2 text-xs font-semibold text-emerald-700">Tip: book 3+ days for 10% off, 7+ days for 15% off.</p>}
+        {start && end && discountPct(days) > 0 && <p className="mt-2 text-xs font-bold text-emerald-700 anim-pop">🎉 {discountPct(days)}% long-stay discount applied</p>}
       </Step>
 
       <form action={formAction} className={start && end ? "" : "opacity-40 pointer-events-none select-none"}>
@@ -202,7 +211,7 @@ export default function BookingPanel({
           {q && (
             <div className="rounded-2xl bg-neutral-50 p-4 text-sm">
               {q.lines.map((l) => (
-                <div key={l.label} className="flex justify-between py-0.5"><span className="text-neutral-600">{l.label}</span><span className="font-semibold">{peso(l.amount)}</span></div>
+                <div key={l.label} className="flex justify-between py-0.5"><span className="text-neutral-600">{l.label}</span><span className={`font-semibold ${l.amount < 0 ? "text-emerald-600" : ""}`}>{peso(l.amount)}</span></div>
               ))}
               <div className="mt-2 pt-2 border-t border-neutral-200 flex justify-between items-baseline">
                 <span className="font-black uppercase text-xs tracking-wider">Total</span>
@@ -212,10 +221,14 @@ export default function BookingPanel({
             </div>
           )}
           {state.error && <p className="mt-3 text-sm font-semibold text-brand-600" role="alert">{state.error}</p>}
-          <button disabled={pending || !q} className="btn-red w-full mt-4 py-4 text-base">
+          <button disabled={pending || !q} className="btn-red btn-shine w-full mt-4 py-4 text-base disabled:opacity-60">
             {pending ? "Booking…" : q ? `Confirm booking · ${peso(q.total)}` : "Choose your dates first"}
           </button>
-          <p className="mt-2 text-xs text-neutral-500 text-center">Pay on pickup. Free cancellation until the day before.</p>
+          <div className="mt-3 grid grid-cols-3 gap-2 text-center text-[11px] font-semibold text-neutral-600">
+            <span className="rounded-xl bg-neutral-50 py-2">💸 Pay on pickup</span>
+            <span className="rounded-xl bg-neutral-50 py-2">↩️ Free cancel</span>
+            <span className="rounded-xl bg-neutral-50 py-2">⛑️ Helmet incl.</span>
+          </div>
         </section>
       </form>
     </div>

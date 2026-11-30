@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import BookingPanel from "@/components/BookingPanel";
 import { bikes, getBike, peso } from "@/lib/bikes";
 import { getBookedRanges, MAX_ADVANCE_DAYS, MAX_RENTAL_DAYS } from "@/lib/bookings";
-import { todayPH } from "@/lib/dates";
+import { isISODate, todayPH } from "@/lib/dates";
+import LeadForm from "@/components/LeadForm";
 
 export const dynamic = "force-dynamic";
 
@@ -13,11 +14,18 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: b ? `${b.brand} ${b.model} — MotoRent DVO` : "Not found" };
 }
 
-export default async function BikePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function BikePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ start?: string; end?: string }> }) {
   const { id } = await params;
+  const { start, end } = await searchParams;
   const bike = getBike(id);
   if (!bike) notFound();
   const booked = await getBookedRanges(bike.id);
+  const today = todayPH();
+  // Pre-fill dates from the search, but only if the range is valid and free.
+  const prefill =
+    isISODate(start) && isISODate(end) && start >= today && end >= start && !booked.some((r) => r.start <= end && start <= r.end)
+      ? { initialStart: start, initialEnd: end }
+      : {};
   const specs: [string, string][] = [
     ["Engine", `${bike.displacementCc}cc automatic`],
     ["Fuel tank", `${bike.fuelTankL} L`],
@@ -33,15 +41,17 @@ export default async function BikePage({ params }: { params: Promise<{ id: strin
       <Link href="/bikes" className="text-sm font-semibold text-neutral-500 hover:text-brand-600">← All bikes</Link>
       <div className="mt-4 grid gap-8 lg:grid-cols-[1fr_420px]">
         <div>
-          <div className="rounded-3xl bg-neutral-50 aspect-[4/3] flex items-center justify-center">
-            <img src={bike.image} alt={`${bike.brand} ${bike.model}`} className="h-full w-full object-contain p-6 sm:p-10" />
+          <div className="relative overflow-hidden rounded-3xl bg-neutral-50 aspect-[4/3] flex items-center justify-center">
+            <div className="absolute -right-[15%] -bottom-[25%] h-[80%] aspect-square rounded-full bg-brand-600 anim-rise" aria-hidden />
+            <div className="absolute left-0 right-0 bottom-[12%] h-1.5 opacity-50 anim-road" aria-hidden />
+            <img src={bike.image} alt={`${bike.brand} ${bike.model}`} className="relative h-full w-full object-contain p-6 sm:p-10 anim-ride-in" />
           </div>
           <p className="mt-2 text-xs text-neutral-400">
             Photo: <a href={bike.source} target="_blank" rel="noreferrer" className="underline">{bike.brand} Philippines</a>
           </p>
           <div className="mt-6">
             <p className="eyebrow">{bike.brand} · {bike.category}</p>
-            <h1 className="mt-1 text-4xl sm:text-5xl font-black uppercase tracking-tight">{bike.model}</h1>
+            <h1 className="mt-1 text-5xl sm:text-6xl font-black uppercase tracking-tighter anim-rise">{bike.model}</h1>
             <p className="mt-3 text-lg text-neutral-600">{bike.blurb}</p>
             <p className="mt-4">
               <span className="text-3xl font-black text-brand-600">{peso(bike.dailyRate)}</span>
@@ -66,12 +76,22 @@ export default async function BikePage({ params }: { params: Promise<{ id: strin
             dailyRate={bike.dailyRate}
             deposit={bike.deposit}
             booked={booked}
-            today={todayPH()}
+            today={today}
+            {...prefill}
             maxDays={MAX_RENTAL_DAYS}
             maxAdvanceDays={MAX_ADVANCE_DAYS}
           />
         </div>
       </div>
+
+      <section className="mt-16 rounded-3xl bg-ink text-white p-6 sm:p-10 grid gap-8 md:grid-cols-[1fr_1.3fr]" data-reveal>
+        <div>
+          <p className="eyebrow text-brand-500!">Questions first?</p>
+          <h2 className="mt-2 text-3xl sm:text-4xl font-black uppercase tracking-tighter">We&apos;ll hold the {bike.model} for you</h2>
+          <p className="mt-3 text-white/70">Send your dates and we&apos;ll reply within the hour with a free 24-hour hold. No payment needed.</p>
+        </div>
+        <LeadForm bikeId={bike.id} dark />
+      </section>
 
       <h2 className="mt-16 text-2xl font-black uppercase tracking-tight">Also consider</h2>
       <div className="mt-4 grid gap-3 sm:grid-cols-3">

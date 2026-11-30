@@ -172,4 +172,4 @@ export function getBike(id: string): Bike | undefined {
 }
 
 export const peso = (n: number) =>
-  "₱" + n.toLocaleString("en-PH", { maximumFractionDigits: 0 });
+  (n < 0 ? "−₱" : "₱") + Math.abs(n).toLocaleString("en-PH", { maximumFractionDigits: 0 });

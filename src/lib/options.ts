@@ -8,6 +8,7 @@ export const SHOP = {
   area: "Island Garden City of Samal",
   address: "Purok 3, Babak District, Samal Island, Davao del Norte",
   phone: "0917 000 0000",
+  whatsapp: "639170000000", // placeholder, international format without +
   email: "hello@motorent-dvo.example",
   hours: "Daily, 7:00 AM – 6:00 PM",
 };
@@ -45,9 +46,19 @@ export function timeLabel(v: string) {
   return pickupTimes.find((t) => t.value === v)?.label ?? v;
 }
 
+// Longer rentals get a discount on the bike rate (not on add-ons or delivery).
+export const discountTiers = [
+  { minDays: 7, pct: 15 },
+  { minDays: 3, pct: 10 },
+];
+export function discountPct(days: number) {
+  return discountTiers.find((t) => days >= t.minDays)?.pct ?? 0;
+}
+
 export type Quote = {
   days: number;
   rental: number;
+  discount: number;
   addonsTotal: number;
   delivery: number;
   total: number;
@@ -56,13 +67,16 @@ export type Quote = {
 
 export function quote(dailyRate: number, days: number, pickupId: string, addonIds: string[]): Quote {
   const rental = dailyRate * days;
+  const pct = discountPct(days);
+  const discount = Math.round((rental * pct) / 100);
   const chosen = addonIds.map(getAddon).filter((a): a is Addon => !!a);
   const addonsTotal = chosen.reduce((s, a) => s + a.perDay * days, 0);
   const delivery = getPickup(pickupId)?.fee ?? 0;
   const lines = [
     { label: `Rental · ${days} day${days > 1 ? "s" : ""} × ₱${dailyRate.toLocaleString("en-PH")}`, amount: rental },
+    ...(discount ? [{ label: `Long-stay discount · ${pct}% off`, amount: -discount }] : []),
     ...chosen.map((a) => ({ label: `${a.label} · ${days} day${days > 1 ? "s" : ""}`, amount: a.perDay * days })),
     ...(delivery ? [{ label: `Delivery · ${getPickup(pickupId)!.label}`, amount: delivery }] : []),
   ];
-  return { days, rental, addonsTotal, delivery, total: rental + addonsTotal + delivery, lines };
+  return { days, rental, discount, addonsTotal, delivery, total: rental - discount + addonsTotal + delivery, lines };
 }

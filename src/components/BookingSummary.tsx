@@ -28,7 +28,7 @@ export default function BookingSummary({ booking }: { booking: Booking }) {
       {q && (
         <div className="border-t border-neutral-200 p-4 text-sm">
           {q.lines.map((l) => (
-            <div key={l.label} className="flex justify-between py-0.5"><span className="text-neutral-600">{l.label}</span><span className="font-semibold">{peso(l.amount)}</span></div>
+            <div key={l.label} className="flex justify-between py-0.5"><span className="text-neutral-600">{l.label}</span><span className={`font-semibold ${l.amount < 0 ? "text-emerald-600" : ""}`}>{peso(l.amount)}</span></div>
           ))}
           <div className="mt-2 pt-2 border-t border-neutral-200 flex justify-between items-baseline">
             <span className="font-black uppercase text-xs tracking-wider">Total due on pickup</span>

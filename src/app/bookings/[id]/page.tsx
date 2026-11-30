@@ -4,7 +4,9 @@ import BookingSummary from "@/components/BookingSummary";
 import { cancelAction } from "@/app/actions";
 import { getBooking } from "@/lib/bookings";
 import { todayPH } from "@/lib/dates";
-import { SHOP } from "@/lib/options";
+import { SHOP, getPickup } from "@/lib/options";
+import { addDays } from "@/lib/dates";
+import { getBike } from "@/lib/bikes";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Your booking — MotoRent DVO" };
@@ -27,7 +29,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
         </>
       ) : (
         <>
-          <div className="h-14 w-14 rounded-full bg-brand-600 text-white flex items-center justify-center text-2xl font-black">✓</div>
+          <div className="h-16 w-16 rounded-full bg-brand-600 text-white flex items-center justify-center text-3xl font-black anim-pop">✓</div>
           <h1 className="mt-4 text-4xl font-black uppercase tracking-tight">{isNew ? "You're booked!" : "Your booking"}</h1>
           <p className="mt-2 text-neutral-600">
             Save your reference <b className="font-mono text-ink">{booking.id}</b>. You&apos;ll need it to view or cancel this booking.
@@ -47,6 +49,21 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
           </ul>
         </div>
       )}
+
+      {!cancelled && (() => {
+        const bike = getBike(booking.bikeId);
+        const title = encodeURIComponent(`Scooter pickup: ${bike?.brand} ${bike?.model} (MotoRent DVO)`);
+        const details = encodeURIComponent(`Booking ${booking.id}. Bring your license, ID and deposit. Questions: ${SHOP.phone}`);
+        const where = encodeURIComponent(getPickup(booking.pickupLocation)?.label ?? "Samal Island");
+        const gcal = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${booking.startDate.replaceAll("-", "")}/${addDays(booking.endDate, 1).replaceAll("-", "")}&details=${details}&location=${where}`;
+        const share = encodeURIComponent(`I booked a ${bike?.model} on Samal Island for ${booking.startDate}! Ref ${booking.id}`);
+        return (
+          <div className="mt-6 grid grid-cols-2 gap-3">
+            <a href={gcal} target="_blank" rel="noreferrer" className="btn-ghost">📅 Add to calendar</a>
+            <a href={`https://wa.me/?text=${share}`} target="_blank" rel="noreferrer" className="btn-ghost">💬 Share trip</a>
+          </div>
+        );
+      })()}
 
       <div className="mt-8 flex flex-wrap gap-3">
         <Link href="/bikes" className="btn-ghost">Browse more bikes</Link>

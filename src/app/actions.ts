@@ -2,45 +2,62 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { cancelBooking, createBooking } from "@/lib/bookings";
+import { cancelBooking, createBooking, createLead, updateLead } from "@/lib/bookings";
 import { isAdmin } from "@/lib/admin";
 
 export type BookingFormState = { error?: string };
+export type LeadFormState = { error?: string; done?: boolean };
+
+const str = (form: FormData, k: string) => String(form.get(k) ?? "");
 
 export async function bookAction(_prev: BookingFormState, form: FormData): Promise<BookingFormState> {
-  const get = (k: string) => String(form.get(k) ?? "");
   const result = await createBooking({
-    bikeId: get("bikeId"),
-    startDate: get("startDate"),
-    endDate: get("endDate"),
-    name: get("name"),
-    email: get("email"),
-    phone: get("phone"),
-    pickupLocation: get("pickupLocation"),
-    pickupTime: get("pickupTime"),
+    bikeId: str(form, "bikeId"),
+    startDate: str(form, "startDate"),
+    endDate: str(form, "endDate"),
+    name: str(form, "name"),
+    email: str(form, "email"),
+    phone: str(form, "phone"),
+    pickupLocation: str(form, "pickupLocation"),
+    pickupTime: str(form, "pickupTime"),
     addons: form.getAll("addons").map(String),
   });
   if (!result.ok) return { error: result.error };
-  revalidatePath(`/bikes/${result.booking.bikeId}`);
-  revalidatePath("/admin");
+  revalidatePath("/", "layout");
   redirect(`/bookings/${result.booking.id}?new=1`);
+}
+
+export async function leadAction(_prev: LeadFormState, form: FormData): Promise<LeadFormState> {
+  if (str(form, "website")) return { done: true }; // honeypot for bots
+  const error = await createLead({
+    name: str(form, "name"),
+    contact: str(form, "contact"),
+    bikeId: str(form, "bikeId"),
+    startDate: str(form, "startDate"),
+    endDate: str(form, "endDate"),
+    message: str(form, "message"),
+  });
+  if (error) return { error };
+  revalidatePath("/admin");
+  return { done: true };
 }
 
 // Customers cancel from their confirmation page. The booking reference is the "key", which is fine for a mock.
 export async function cancelAction(form: FormData) {
-  const id = String(form.get("id") ?? "");
-  const bikeId = String(form.get("bikeId") ?? "");
+  const id = str(form, "id");
   await cancelBooking(id);
-  revalidatePath(`/bikes/${bikeId}`);
-  revalidatePath("/admin");
+  revalidatePath("/", "layout");
   redirect(`/bookings/${id}`);
 }
 
 export async function adminCancelAction(form: FormData) {
   if (!(await isAdmin())) throw new Error("Not authorized");
-  const id = String(form.get("id") ?? "");
-  const bikeId = String(form.get("bikeId") ?? "");
-  await cancelBooking(id);
-  revalidatePath(`/bikes/${bikeId}`);
+  await cancelBooking(str(form, "id"));
+  revalidatePath("/", "layout");
+}
+
+export async function adminLeadStatusAction(form: FormData) {
+  if (!(await isAdmin())) throw new Error("Not authorized");
+  await updateLead(str(form, "id"), str(form, "status"));
   revalidatePath("/admin");
 }
