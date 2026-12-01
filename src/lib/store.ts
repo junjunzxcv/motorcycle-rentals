@@ -153,11 +153,16 @@ class FileStore implements Store {
 
 const g = globalThis as unknown as { store?: Store };
 
+// Env values pasted into dashboards often pick up spaces, newlines or quotes.
+export function clean(v: string | undefined): string {
+  return (v ?? "").trim().replace(/^["']|["']$/g, "").trim();
+}
+
 export function store(): Store {
   if (!g.store) {
-    const url = process.env.SHEETS_API_URL;
+    const url = clean(process.env.SHEETS_API_URL);
     if (url) {
-      const secret = process.env.SHEETS_API_SECRET;
+      const secret = clean(process.env.SHEETS_API_SECRET);
       if (!secret) throw new Error("SHEETS_API_SECRET is not set.");
       g.store = new SheetsStore(url, secret);
     } else if (process.env.VERCEL) {

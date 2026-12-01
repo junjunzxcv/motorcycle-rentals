@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { store } from "@/lib/store";
+import { createHash } from "crypto";
+import { clean, store } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +11,10 @@ export async function GET() {
     SHEETS_API_SECRET: !!process.env.SHEETS_API_SECRET,
     ADMIN_PASSWORD: !!process.env.ADMIN_PASSWORD,
   };
-  const url = process.env.SHEETS_API_URL ?? "";
+  const url = clean(process.env.SHEETS_API_URL);
+  const secret = clean(process.env.SHEETS_API_SECRET);
+  // Safe to show: the URL is useless without the secret, and only a short hash of the secret is shown.
+  const secretInfo = { length: secret.length, sha256_first8: secret ? createHash("sha256").update(secret).digest("hex").slice(0, 8) : null, hadExtraCharacters: (process.env.SHEETS_API_SECRET ?? "") !== secret };
   const urlLooksRight = /^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(url);
   let sheet: { ok: boolean; bookings?: number; error?: string };
   try {
@@ -18,5 +22,5 @@ export async function GET() {
   } catch (e) {
     sheet = { ok: false, error: (e as Error).message };
   }
-  return NextResponse.json({ ok: env.SHEETS_API_URL && env.SHEETS_API_SECRET && sheet.ok, env, urlLooksRight, sheet });
+  return NextResponse.json({ ok: env.SHEETS_API_URL && env.SHEETS_API_SECRET && sheet.ok, env, url, urlLooksRight, secretInfo, sheet });
 }
