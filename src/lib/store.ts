@@ -19,7 +19,16 @@ export type BookingRow = {
   total: string;
   status: string; // confirmed | cancelled
   created_at: string;
+  license_number?: string;
+  license_country?: string;
+  license_expiry?: string;
+  license_front_url?: string;
+  license_back_url?: string;
+  contract_urls?: string; // newline-separated Drive links
 };
+
+export type UploadFile = { name: string; type: string; base64: string };
+export type LicenseFiles = { licenseFront: UploadFile; licenseBack: UploadFile };
 
 export type LeadRow = {
   id: string;
@@ -37,7 +46,8 @@ type Db = { bookings: BookingRow[]; leads: LeadRow[] };
 
 export interface Store {
   listBookings(): Promise<BookingRow[]>;
-  createBooking(row: BookingRow): Promise<"ok" | "overlap">;
+  createBooking(row: BookingRow, files?: LicenseFiles): Promise<"ok" | "overlap">;
+  addContractFiles(id: string, files: UploadFile[]): Promise<boolean>;
   cancelBooking(id: string): Promise<boolean>;
   listLeads(): Promise<LeadRow[]>;
   createLead(row: LeadRow): Promise<void>;
@@ -75,9 +85,12 @@ class SheetsStore implements Store {
   async listBookings() {
     return (await this.call<{ rows: BookingRow[] }>("listBookings")).rows;
   }
-  async createBooking(row: BookingRow) {
-    const r = await this.call<{ ok: boolean; error?: string }>("createBooking", { booking: row });
+  async createBooking(row: BookingRow, files?: LicenseFiles) {
+    const r = await this.call<{ ok: boolean; error?: string }>("createBooking", { booking: row, files });
     return r.ok ? "ok" : "overlap";
+  }
+  async addContractFiles(id: string, files: UploadFile[]) {
+    return (await this.call<{ changed: boolean }>("addContractFiles", { id, files })).changed;
   }
   async cancelBooking(id: string) {
     return (await this.call<{ changed: boolean }>("cancelBooking", { id })).changed;
@@ -120,11 +133,32 @@ class FileStore implements Store {
   async listBookings() {
     return (await this.read()).bookings;
   }
-  createBooking(row: BookingRow) {
-    return this.locked((db) => {
+  private async saveFile(name: string, f: UploadFile) {
+    const dir = path.join(process.cwd(), ".data", "uploads");
+    await fs.mkdir(dir, { recursive: true });
+    const file = path.join(dir, name.replace(/[^\w.-]+/g, "_"));
+    await fs.writeFile(file, Buffer.from(f.base64, "base64"));
+    return "file://" + file;
+  }
+  createBooking(row: BookingRow, files?: LicenseFiles) {
+    return this.locked(async (db) => {
       if (db.bookings.some((b) => overlaps(b, row))) return "overlap" as const;
+      if (files) {
+        row.license_front_url = await this.saveFile(`${row.id}-license-front-${files.licenseFront.name}`, files.licenseFront);
+        row.license_back_url = await this.saveFile(`${row.id}-license-back-${files.licenseBack.name}`, files.licenseBack);
+      }
       db.bookings.push(row);
       return "ok" as const;
+    });
+  }
+  addContractFiles(id: string, files: UploadFile[]) {
+    return this.locked(async (db) => {
+      const b = db.bookings.find((x) => x.id === id);
+      if (!b) return false;
+      const urls = [];
+      for (const f of files) urls.push(await this.saveFile(`${id}-contract-${f.name}`, f));
+      b.contract_urls = [...(b.contract_urls ? b.contract_urls.split("\n") : []), ...urls].join("\n");
+      return true;
     });
   }
   cancelBooking(id: string) {

@@ -7,6 +7,7 @@ Mock scooter-rental website for Samal Island, Davao. Built with Next.js 15 (App 
 - Google Sheet database; the Apps Script lock stops double-booking the same bike
 - Lead capture: quick date search, availability badges, long-stay discounts, inquiry form with a 24-hour hold offer, WhatsApp button
 - Customers can look up and cancel bookings by reference; staff see all bookings at `/admin`
+- Driver's license photos and details required at booking; staff upload contracts per booking; all files saved to Google Drive
 - Pages: home, bikes, bike detail, booking confirmation, find my booking, FAQ, contact, admin
 
 ## Database: Google Sheets
@@ -23,7 +24,15 @@ The script takes a lock on every write and rejects overlapping bookings, so the 
 4. **Deploy → New deployment → Select type: Web app**. Execute as **Me**, who has access **Anyone**. Click Deploy and allow access.
 5. Copy the **Web app URL** (ends in `/exec`).
 
-If you change `Code.gs` later, use **Deploy → Manage deployments → Edit → New version** so the URL stays the same.
+If you change `Code.gs` later, use **Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy** so the URL stays the same.
+
+### Files in Google Drive
+
+- Customers must upload the front and back of their driver's license when booking, plus license number, issuing country and expiry date (must be valid through the return date).
+- Staff upload signed contracts and agreements (photos or any file type) on each booking's staff page at `/admin/bookings/<ref>`.
+- Files are saved privately in your Drive under **MotoRent DVO / Driver licenses** and **MotoRent DVO / Contracts**; the sheet stores their links.
+- Photos are resized in the browser before upload. Each upload must be under about 4 MB (Vercel's request limit).
+- The first time, run the `setup` function once in the Apps Script editor so Google asks for Drive permission.
 
 ## Environment variables
 

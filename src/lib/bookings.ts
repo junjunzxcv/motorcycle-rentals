@@ -1,6 +1,6 @@
 import "server-only";
 import { randomBytes } from "crypto";
-import { store, type BookingRow, type LeadRow } from "./store";
+import { store, type BookingRow, type LeadRow, type UploadFile } from "./store";
 import { bikes, getBike } from "./bikes";
 import { addDays, daysInclusive, isISODate, todayPH } from "./dates";
 import { getAddon, getPickup, isPickupTime, quote } from "./options";
@@ -19,6 +19,12 @@ export type Booking = {
   total: number;
   status: "confirmed" | "cancelled";
   createdAt: string;
+  licenseNumber: string;
+  licenseCountry: string;
+  licenseExpiry: string;
+  licenseFrontUrl: string;
+  licenseBackUrl: string;
+  contractUrls: string[];
 };
 
 export type Lead = {
@@ -47,6 +53,12 @@ const toBooking = (r: BookingRow): Booking => ({
   total: Number(r.total) || 0,
   status: r.status === "cancelled" ? "cancelled" : "confirmed",
   createdAt: r.created_at,
+  licenseNumber: r.license_number ?? "",
+  licenseCountry: r.license_country ?? "",
+  licenseExpiry: r.license_expiry ?? "",
+  licenseFrontUrl: r.license_front_url ?? "",
+  licenseBackUrl: r.license_back_url ?? "",
+  contractUrls: r.contract_urls ? r.contract_urls.split("\n").filter(Boolean) : [],
 });
 
 const toLead = (r: LeadRow): Lead => ({
@@ -121,6 +133,11 @@ export type CreateInput = {
   pickupLocation: string;
   pickupTime: string;
   addons: string[];
+  licenseNumber: string;
+  licenseCountry: string;
+  licenseExpiry: string;
+  licenseFront: File | null;
+  licenseBack: File | null;
 };
 
 export type CreateResult = { ok: true; booking: Booking } | { ok: false; error: string };
@@ -144,7 +161,23 @@ export function validate(input: CreateInput): string | null {
   if (!getPickup(input.pickupLocation)) return "Please choose a pickup location.";
   if (!isPickupTime(input.pickupTime)) return "Please choose a pickup time between 7 AM and 5 PM.";
   if (input.addons.some((a) => !getAddon(a))) return "Unknown add-on selected.";
+  if (input.licenseNumber.trim().length < 4) return "Please enter your driver's license number.";
+  if (input.licenseCountry.trim().length < 2) return "Please enter the country that issued your license.";
+  if (!isISODate(input.licenseExpiry)) return "Please enter your license expiry date.";
+  if (input.licenseExpiry < input.endDate) return "Your driver's license must be valid until your return date.";
+  for (const [label, f] of [["front", input.licenseFront], ["back", input.licenseBack]] as const) {
+    if (!f || f.size === 0) return `Please upload a photo of the ${label} of your driver's license.`;
+    if (!f.type.startsWith("image/")) return `The ${label} of your license must be a photo (JPG or PNG).`;
+    if (f.size > MAX_LICENSE_BYTES) return `The ${label} photo is too large. Please use a photo under 3 MB.`;
+  }
   return null;
+}
+
+export const MAX_LICENSE_BYTES = 3 * 1024 * 1024;
+export const MAX_CONTRACT_BYTES = 4 * 1024 * 1024; // all files in one upload, to stay under Vercel's request limit
+
+export async function toUpload(f: File): Promise<UploadFile> {
+  return { name: f.name || "file", type: f.type || "application/octet-stream", base64: Buffer.from(await f.arrayBuffer()).toString("base64") };
 }
 
 export async function createBooking(input: CreateInput): Promise<CreateResult> {
@@ -167,10 +200,25 @@ export async function createBooking(input: CreateInput): Promise<CreateResult> {
     total: String(total),
     status: "confirmed",
     created_at: new Date().toISOString(),
+    license_number: input.licenseNumber.trim().toUpperCase(),
+    license_country: input.licenseCountry.trim(),
+    license_expiry: input.licenseExpiry,
   };
-  const r = await store().createBooking(row);
+  const r = await store().createBooking(row, {
+    licenseFront: await toUpload(input.licenseFront!),
+    licenseBack: await toUpload(input.licenseBack!),
+  });
   if (r === "overlap") return { ok: false, error: "Sorry, this bike was just booked for some of those dates. Please pick other dates." };
   return { ok: true, booking: toBooking(row) };
+}
+
+export async function addContractFiles(id: string, files: File[]): Promise<string | null> {
+  const real = files.filter((f) => f.size > 0);
+  if (real.length === 0) return "Choose at least one file.";
+  if (real.reduce((n, f) => n + f.size, 0) > MAX_CONTRACT_BYTES) return "Files are too large. Upload under 4 MB at a time.";
+  if (!(await getBooking(id))) return "Booking not found.";
+  await store().addContractFiles(id, await Promise.all(real.map(toUpload)));
+  return null;
 }
 
 export async function cancelBooking(id: string) {

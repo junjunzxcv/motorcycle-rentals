@@ -110,7 +110,11 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               const bike = getBike(b.bikeId);
               return (
                 <tr key={b.id} className={b.status === "cancelled" ? "text-neutral-400" : ""}>
-                  <td className="p-3 font-mono font-bold whitespace-nowrap"><Link href={`/bookings/${b.id}`} className="hover:text-brand-600">{b.id}</Link></td>
+                  <td className="p-3 font-mono font-bold whitespace-nowrap"><Link href={`/admin/bookings/${b.id}`} className="hover:text-brand-600 underline decoration-neutral-300">{b.id}</Link>
+                    <div className="mt-1 flex gap-1 font-sans text-[10px] font-bold uppercase">
+                      <span className={b.licenseFrontUrl && b.licenseBackUrl ? "text-emerald-700" : "text-neutral-400"}>{b.licenseFrontUrl && b.licenseBackUrl ? "✓ License" : "No license"}</span>
+                      <span className={b.contractUrls.length ? "text-emerald-700" : "text-brand-600"}>· {b.contractUrls.length ? `✓ Contract (${b.contractUrls.length})` : "No contract"}</span>
+                    </div></td>
                   <td className="p-3 whitespace-nowrap">{bike ? `${bike.brand} ${bike.model}` : b.bikeId}</td>
                   <td className="p-3 whitespace-nowrap">{formatDate(b.startDate)} → {formatDate(b.endDate)}</td>
                   <td className="p-3 whitespace-nowrap">{getPickup(b.pickupLocation)?.label ?? b.pickupLocation}<br /><span className="text-neutral-500">{timeLabel(b.pickupTime)}</span></td>

@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
+import { startTransition, useActionState, useMemo, useState } from "react";
+import LicenseUpload from "./LicenseUpload";
 import { bookAction, type BookingFormState } from "@/app/actions";
 import { addons, discountPct, pickupLocations, pickupTimes, quote } from "@/lib/options";
 
@@ -59,6 +60,9 @@ export default function BookingPanel({
   const [pickup, setPickup] = useState("wharf");
   const [time, setTime] = useState("09:00");
   const [extras, setExtras] = useState<string[]>([]);
+  const [front, setFront] = useState<File | null>(null);
+  const [back, setBack] = useState<File | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
   const [view, setView] = useState(() => {
     const d = initialStart ?? today;
     return { y: +d.slice(0, 4), m: +d.slice(5, 7) - 1 };
@@ -96,6 +100,19 @@ export default function BookingPanel({
 
   const days = start && end ? countDays(start, end) : 0;
   const q = days ? quote(dailyRate, days, pickup, extras) : null;
+  function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setLocalError(null);
+    if (!front || !back) {
+      setLocalError("Please add photos of both the front and back of your driver's license.");
+      return;
+    }
+    const fd = new FormData(e.currentTarget);
+    fd.set("licenseFront", front);
+    fd.set("licenseBack", back);
+    startTransition(() => formAction(fd));
+  }
+
   const toggle = (id: string) => setExtras((xs) => (xs.includes(id) ? xs.filter((x) => x !== id) : [...xs, id]));
 
   return (
@@ -153,7 +170,7 @@ export default function BookingPanel({
         {start && end && discountPct(days) > 0 && <p className="mt-2 text-xs font-bold text-emerald-700 anim-pop">🎉 {discountPct(days)}% long-stay discount applied</p>}
       </Step>
 
-      <form action={formAction} className={start && end ? "" : "opacity-40 pointer-events-none select-none"}>
+      <form onSubmit={submit} className={start && end ? "" : "opacity-40 pointer-events-none select-none"}>
         <input type="hidden" name="bikeId" value={bikeId} />
         <input type="hidden" name="startDate" value={start ?? ""} />
         <input type="hidden" name="endDate" value={end ?? ""} />
@@ -207,6 +224,21 @@ export default function BookingPanel({
           </div>
         </Step>
 
+        <Step n={5} title="Driver's license">
+          <p className="text-xs text-neutral-500">Required for every rental. Your photos are stored privately and only our staff can see them.</p>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <LicenseUpload side="Front" file={front} onChange={setFront} />
+            <LicenseUpload side="Back" file={back} onChange={setBack} />
+          </div>
+          <div className="mt-3 grid gap-3">
+            <label className="block text-sm font-semibold">License number<input name="licenseNumber" required minLength={4} autoComplete="off" className="field uppercase" placeholder="e.g. N01-23-456789" /></label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block text-sm font-semibold">Issuing country<input name="licenseCountry" required defaultValue="Philippines" autoComplete="country-name" className="field" /></label>
+              <label className="block text-sm font-semibold">Expiry date<input name="licenseExpiry" required type="date" min={end ?? today} className="field" /></label>
+            </div>
+          </div>
+        </Step>
+
         <section className="pt-5">
           {q && (
             <div className="rounded-2xl bg-neutral-50 p-4 text-sm">
@@ -220,9 +252,9 @@ export default function BookingPanel({
               <p className="mt-1 text-xs text-neutral-500">Plus a refundable {peso(deposit)} deposit, paid on pickup.</p>
             </div>
           )}
-          {state.error && <p className="mt-3 text-sm font-semibold text-brand-600" role="alert">{state.error}</p>}
+          {(localError || state.error) && <p className="mt-3 text-sm font-semibold text-brand-600" role="alert">{localError || state.error}</p>}
           <button disabled={pending || !q} className="btn-red btn-shine w-full mt-4 py-4 text-base disabled:opacity-60">
-            {pending ? "Booking…" : q ? `Confirm booking · ${peso(q.total)}` : "Choose your dates first"}
+            {pending ? "Uploading & booking…" : q ? `Confirm booking · ${peso(q.total)}` : "Choose your dates first"}
           </button>
           <div className="mt-3 grid grid-cols-3 gap-2 text-center text-[11px] font-semibold text-neutral-600">
             <span className="rounded-xl bg-neutral-50 py-2">💸 Pay on pickup</span>
